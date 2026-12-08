@@ -32,11 +32,12 @@ Escape `<` as `&lt;` when you mean a literal angle bracket (e.g. `Func&lt;T&gt;`
   "nodes": [
     {
       "id": "n5", "num": "⑤", "label": "The rounding rule", "sub": "LineRounding",
+                                             // num: ①–㊿; the page shows it (and any ①–㊿ in text) as a clean pill, copying still gives ⑤
       "kind": "focused",                     // focused | routine | context | test
       "decision": true,                      // optional: holds a judgement call for the user
       "rev": 1,                              // optional, default 1; increment when its code or meaning changes
-      "column": 2, "beside": "n4",           // optional layout hints (tests default to column 2 beside proves[-1])
-      "proves": ["n5"],                      // tests only
+      "column": 2, "beside": "n4",           // optional: a side node, drawn right beside n4 (column 1 makes room)
+      "proves": ["n5"],                      // tests only: n5 shows a count and links back; no line is drawn
       "cover": [ { "f": "A", "n": [11, 13] }, { "f": "A", "o": [108, 119] } ],
       "core": { "change": "…", "risk": "…", "evidence": "…" },
       "flow": [ { "f": "A", "o": [108, 113], "t": "<b>Before:</b> …" }, { "f": "A", "n": [99, 101], "t": "<b>After:</b> …" } ],

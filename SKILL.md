@@ -43,7 +43,10 @@ requests, discussion and decisions. Nothing is uploaded: the page and its data s
 
 - A node is one step in the flow of the change: something with its own input, output and purpose.
   Order nodes in execution order (column 1). Put things that support a node from the side, such as a
-  strategy list or a helper, in column 2 with `"beside"`. Tests are nodes of kind `test` with `proves`.
+  strategy list or a helper, in column 2 with `"beside"`. Tests are nodes of kind `test` with `proves`; they gather in a Proof group under the map, and the
+  boxes they prove show a count instead of a line. Keep `edges` to real hand-offs and label them
+  ("rows", "per list"): the map highlights a box's labelled links, while an unlabelled link to the
+  next step in column 1 reads as plain reading order and never lights up.
 - Include unchanged callers or consumers as `context` nodes when they explain where the output goes
   or why the change matters. Show only the relevant line range.
 - Kinds: `focused` (behaviour, judgement, risk, contract, state, failure semantics), `routine`

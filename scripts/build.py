@@ -103,26 +103,77 @@ def undeclared_changes(content):
             if p not in reviewed and not any(fnmatch.fnmatch(p, pat) for pat in patterns)]
 
 
+def place_of(node):
+    """main: the flow in column 1 · side: supports a node from column 2 · proof: a test in the Proof group."""
+    if node.get("column") == 2:
+        return "side"
+    if node.get("kind") == "test" and "column" not in node:
+        return "proof"
+    return "main"
+
+
 def layout(nodes):
-    """Column 1 holds the main flow in order; tests and side nodes sit beside what they relate to."""
+    """Lays the map out so links stay short and few.
+
+    Column 1 holds the main flow in order. A side node sits right beside the node it supports
+    ("beside", or a column-2 test's last "proves"), and the main column opens up to make room, so side
+    nodes never drift down next to a later step. Tests without a column go to a Proof group at the
+    bottom, two per row, in flow order; the boxes they prove show a count instead of a line.
+    Sets each node's "place" and "pos"; returns (map height, top of the Proof group or None).
+    """
+    for n in nodes:
+        n["place"] = place_of(n)
     by_id = {n["id"]: n for n in nodes}
-    side = lambda n: n.get("column") == 2 or (n.get("kind") == "test" and n.get("column") != 1)
-    for i, n in enumerate([n for n in nodes if not side(n)]):
-        n.setdefault("pos", [COLUMN_X[0], TOP + i * ROW])
-    last_y = None
-    for n in [n for n in nodes if side(n)]:
-        if "pos" in n:
-            last_y = n["pos"][1]; continue
-        anchor = n.get("beside") or (n.get("proves") or [None])[-1]
-        wanted = by_id[anchor]["pos"][1] if anchor in by_id else (TOP if last_y is None else last_y + ROW)
-        y = wanted if last_y is None else max(wanted, last_y + ROW)
-        n["pos"] = [COLUMN_X[1], y]
-        last_y = y
-    return max(n["pos"][1] for n in nodes) + NODE_H + TOP
+    main = [n for n in nodes if n["place"] == "main"]
+
+    # Attach every side node to its anchor; without a usable anchor, to the main node before it.
+    children, previous_main = {}, None
+    for n in nodes:
+        if n["place"] == "main":
+            previous_main = n
+            continue
+        if n["place"] != "side":
+            continue
+        anchor = by_id.get(n.get("beside") or (n.get("proves") or [None])[-1])
+        if anchor is None or anchor is n or anchor["place"] == "proof":
+            anchor = previous_main or (main[0] if main else None)
+        children.setdefault(anchor["id"] if anchor else None, []).append(n)
+
+    placed = set()
+
+    def side_group(anchor_id):
+        group = []
+        for s in children.get(anchor_id, []):
+            if s["id"] not in placed:  # guards against "beside" cycles
+                placed.add(s["id"])
+                group += [s] + side_group(s["id"])
+        return group
+
+    y = TOP
+    for m in main:
+        group = side_group(m["id"])
+        m["pos"] = [COLUMN_X[0], y]
+        for k, s in enumerate(group):
+            s["pos"] = [COLUMN_X[1], y + k * ROW]
+        y += max(1, len(group)) * ROW
+    # side nodes no main node reached (no main flow at all, or a cycle) stack up in column 2
+    for s in [n for n in nodes if n["place"] == "side" and n["id"] not in placed]:
+        s["pos"] = [COLUMN_X[1], y]
+        y += ROW
+
+    proof = [n for n in nodes if n["place"] == "proof"]
+    proof_top = None
+    if proof:
+        flow_y = lambda t: min([by_id[p]["pos"][1] for p in t.get("proves", []) if p in by_id and "pos" in by_id[p]] or [y])
+        proof.sort(key=flow_y)  # stable: tests of the same step keep their content order
+        proof_top = y
+        for i, t in enumerate(proof):
+            t["pos"] = [COLUMN_X[i % 2], proof_top + 24 + (i // 2) * ROW]
+    return max(n["pos"][1] for n in nodes) + NODE_H + TOP, proof_top
 
 
 def default_edges(nodes):
-    main = [n["id"] for n in nodes if n["pos"][0] == COLUMN_X[0]]
+    main = [n["id"] for n in nodes if n["place"] == "main"]
     return [[a, b, ""] for a, b in zip(main, main[1:])]
 
 
@@ -155,13 +206,14 @@ def build(content_path, check):
     elif problems:
         print(f"NOT WRITTEN: {out_path.name} keeps its previous version until the problems below are fixed.")
     else:
-        map_height = layout(nodes)
+        map_height, proof_top = layout(nodes)
         data = {
             "meta": {
                 "title": content["title"], "subject": content.get("subject", content["title"]),
                 "source": describe(content["source"]), "id": content["id"],
                 "storageKey": f'review-{content["id"]}', "fingerprint": fp,
                 "built": datetime.datetime.now().strftime("%Y-%m-%d %H:%M"), "mapHeight": map_height,
+                "proofTop": proof_top,
             },
             "intro": content.get("intro", {}), "files": files, "nodes": nodes,
             "edges": content.get("edges") or default_edges(nodes),

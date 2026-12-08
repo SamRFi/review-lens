@@ -67,22 +67,46 @@ main { display: grid; grid-template-columns: 360px minmax(320px, 430px) 1fr; fle
 
 /* map */
 svg.map { width: 100%; height: auto; display: block; }
-.node rect { fill: var(--panel); stroke: var(--line); stroke-width: 1.5; rx: 10; }
+.node .box { fill: var(--panel); stroke: var(--line); stroke-width: 1.5; rx: 10; }
 .node { cursor: pointer; transition: opacity .2s; }
 .node.unvisited { opacity: .5; }
-.node.unvisited rect { stroke-dasharray: 3 3; }
-.node.context rect { fill: var(--bg); }
-.node.test rect { fill: var(--info-soft); }
-.node.current rect { stroke: var(--accent); stroke-width: 3; }
-.node.hover rect { stroke: var(--step-edge); stroke-width: 3; }
-.node.accepted rect { fill: var(--ok-soft); }
-.node.flagged rect { fill: var(--warn-soft); }
+.node.unvisited .box { stroke-dasharray: 3 3; }
+.node.context .box { fill: var(--bg); }
+.node.test .box { fill: var(--info-soft); }
+.node.current .box { stroke: var(--accent); stroke-width: 3; }
+.node.hover .box { stroke: var(--step-edge); stroke-width: 3; }
+.node.accepted .box { fill: var(--ok-soft); }
+.node.flagged .box { fill: var(--warn-soft); }
 .node text { fill: var(--ink); font-size: 12.5px; }
 .node .num { font-weight: 700; fill: var(--accent); }
+/* circled numbers (⑮) drawn as a pill in the page font: the font's own glyph is a smudge at this size */
+.num-pill rect { fill: none; stroke: var(--accent); stroke-width: 1.2; }
+.num-pill text { fill: var(--accent); font-size: 9.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .node .nsub { fill: var(--muted); font-size: 10.5px; }
 .node .badge { font-size: 13px; }
 .edge { stroke: var(--muted); stroke-width: 1.4; fill: none; }
-.edge.proves { stroke-dasharray: 4 4; stroke: var(--info); }
+/* the links of the hovered or selected box stand out; the rest step back */
+.edge-g.on .edge { stroke: var(--accent); stroke-width: 2; marker-end: url(#arr-on); }
+.edge-g.on .edge-label { fill: var(--accent); }
+.edge-g.faint { opacity: .22; }
+.edge-hit { stroke: transparent; stroke-width: 9; fill: none; }
+/* the hovered box looks like the open one; boxes linked to it get a lighter ring, so they never pass for it */
+.node.focus .box { stroke: var(--accent); stroke-width: 3; stroke-dasharray: none; }
+.node.related .box { stroke: var(--accent); stroke-width: 1.5; stroke-opacity: .6; stroke-dasharray: none; }
+.proof-chip rect { fill: var(--info-soft); stroke: var(--info); stroke-width: 1; }
+.proof-chip text { fill: var(--info); font-size: 10px; font-weight: 700; }
+/* a circled number in text, drawn as a pill; the original character stays for copy and screen readers */
+.nb { position: relative; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box;
+  min-width: 1.6em; height: 1.6em; padding: 0 .35em; margin: 0 .05em; border: 1.2px solid currentColor; border-radius: .8em;
+  font-size: .72em; font-weight: 700; line-height: 1; vertical-align: .15em; font-variant-numeric: tabular-nums; font-style: normal; }
+.nb::before { content: attr(data-n); }
+.nb-keep { white-space: nowrap; }
+.ln .who .nb { margin: 0; }
+.nb > span { position: absolute; inset: 0; opacity: 0; overflow: hidden; }
+.map-group { fill: var(--muted); font-size: 10.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.map-rule { stroke: var(--line); stroke-dasharray: 3 3; }
+.proof-links { margin: -.3rem 0 .8rem; font-size: .85rem; }
+.proof-links .link + .link::before { content: "· "; color: var(--muted); }
 /* a halo in the background colour keeps labels readable where they cross a line */
 .edge-label { fill: var(--muted); font-size: 10px; paint-order: stroke; stroke: var(--bg); stroke-width: 3px; stroke-linejoin: round; }
 .legend { font-size: .8rem; color: var(--muted); margin-top: .5rem; line-height: 1.7; }
@@ -264,14 +288,15 @@ table.cov td, table.cov th { border-bottom: 1px solid var(--line); padding: .3re
 </header>
 <main>
   <section class="col col-map">
-    <svg class="map" id="map" viewBox="0 0 354 480" role="img" aria-label="Flow map of the change"></svg>
+    <svg class="map" id="map" viewBox="0 0 362 480" role="img" aria-label="Flow map of the change"></svg>
     <div class="tour">
       <button id="btnTour" class="primary">▶ Guided tour</button>
       <button id="btnReset" title="Forget visited nodes, decisions and where you were">Reset</button>
     </div>
     <div class="legend">
       <span class="k">◌</span> not visited yet &nbsp; <span class="k">✓</span> accepted &nbsp; <span class="k">⚠</span> needs your decision &nbsp; <span class="k">↺</span> reopened<br>
-      Dashed box: unchanged context &nbsp; Blue: tests<br>
+      Dashed box: unchanged context &nbsp; Blue box: a test &nbsp; <b style="color:var(--info)">2</b> in a corner: tests that prove it<br>
+      Hover or select a box to highlight its hand-offs and tests; hover a link for its label<br>
       Lens dots <b>●◐○</b>: written · written for some lines · not yet<br>
       Right-click a lens tab to jump to a level · right-click a step, a code line or selected code for a lens on just that part<br>
       Keys: <b>←</b>/<b>→</b> step · <b>↑</b>/<b>↓</b> node
@@ -284,8 +309,26 @@ table.cov td, table.cov th { border-bottom: 1px solid var(--line); padding: .3re
 <div class="toast" id="toast"></div>
 <script>
 const DATA = __DATA__;
-const NODE_W = 152, NODE_H = 54, MAX_LEVEL = 3;
+const NODE_W = 152, NODE_H = 54, MAP_W = 362, MAX_LEVEL = 3;
 const nodesById = Object.fromEntries(DATA.nodes.map(n => [n.id, n]));
+// Tests don't draw lines to what they prove: the proved box shows a count, and the panels link both ways.
+const provedBy = {};
+for (const t of DATA.nodes) for (const p of t.proves || []) if (nodesById[p]) (provedBy[p] = provedBy[p] || []).push(t.id);
+// An unlabelled link from one main step to the next is reading order, not a hand-off: it is drawn,
+// but never highlighted. A label (or any other shape of link) makes it a real hand-off.
+const mainOrder = DATA.nodes.filter(n => n.place === "main").map(n => n.id);
+const isReadingOrder = ([a, b, label]) => !label && mainOrder.indexOf(b) >= 0 && mainOrder.indexOf(b) === mainOrder.indexOf(a) + 1;
+// Boxes one real hand-off away, plus the tests that prove a box and the boxes a test proves.
+function relatedTo(id) {
+  const n = nodesById[id], out = new Set([...(n.proves || []), ...(provedBy[id] || [])]);
+  for (const e of DATA.edges) {
+    if (isReadingOrder(e)) continue;
+    if (e[0] === id) out.add(e[1]);
+    if (e[1] === id) out.add(e[0]);
+  }
+  out.delete(id);
+  return out;
+}
 const revOf = n => n.rev || 1;
 // A decision only counts for the node revision it was made on.
 function decisionOf(n) {
@@ -374,6 +417,68 @@ function rangeText(spec) {
   return `${fileName(spec.f)} ${side === "o" ? "removed " : ""}line${plural} ${r[0]}${plural ? "–" + r[1] : ""}`;
 }
 function ownerOf(fileKey, l) { return DATA.nodes.find(n => n.cover.some(c => covers(c, fileKey, l))); }
+// ---- circled numbers ----
+// Reviews number nodes with circled characters (①–㊿), so chat and page share one reference. Fonts draw
+// those as tiny glyphs, two digits squeezed into one circle and ㉑+ from yet another font, so the page
+// draws each one as a pill with plain digits. The character itself stays in the DOM (invisible), so
+// copying text still gives ⑮; source code, inputs and the SVG map (which draws its own) are left alone.
+// The owner mark in front of a code line is a page label, not code, so it gets a pill too.
+const CIRCLED = /[①-⑳㉑-㉟㊱-㊿]/g;
+function circledValue(s) {
+  if (typeof s !== "string" || [...s].length !== 1) return null;
+  const c = s.codePointAt(0);
+  if (c >= 0x2460 && c <= 0x2473) return c - 0x2460 + 1;
+  if (c >= 0x3251 && c <= 0x325F) return c - 0x3251 + 21;
+  if (c >= 0x32B1 && c <= 0x32BF) return c - 0x32B1 + 36;
+  return null;
+}
+const NOT_PROSE = "svg, pre, textarea, input, option, script, style, title, .ln .s, .ln .g, .nb";
+// punctuation that belongs to the number, so a line never starts with it
+const CLINGS = ",.;:!?)…";
+function badgeNumbers(root) {
+  if (!root || root.nodeType !== 1 && root.nodeType !== 3) return;
+  const texts = [];
+  if (root.nodeType === 3) texts.push(root);
+  else {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let t = walker.nextNode(); t; t = walker.nextNode()) texts.push(t);
+  }
+  for (const t of texts) {
+    CIRCLED.lastIndex = 0;
+    if (!CIRCLED.test(t.data) || !t.parentElement || t.parentElement.closest(NOT_PROSE)) continue;
+    const frag = document.createDocumentFragment();
+    let last = 0;
+    t.data.replace(CIRCLED, (ch, at) => {
+      if (at > last) frag.append(t.data.slice(last, at));
+      const pill = document.createElement("span");
+      pill.className = "nb";
+      pill.dataset.n = circledValue(ch);
+      const original = document.createElement("span");
+      original.textContent = ch;
+      pill.append(original);
+      last = at + ch.length;
+      if (CLINGS.includes(t.data[last] || " ")) {
+        const keep = document.createElement("span");
+        keep.className = "nb-keep";
+        keep.append(pill, t.data[last]);
+        frag.append(keep);
+        last += 1;
+      } else frag.append(pill);
+      return ch;
+    });
+    if (last < t.data.length) frag.append(t.data.slice(last));
+    t.replaceWith(frag);
+  }
+}
+// Every panel renders through innerHTML, so watching the DOM catches all of them without a hook in each.
+new MutationObserver(records => {
+  for (const r of records) {
+    if (r.type === "characterData") badgeNumbers(r.target);
+    else r.addedNodes.forEach(badgeNumbers);
+  }
+}).observe(document.body, { childList: true, subtree: true, characterData: true });
+badgeNumbers(document.body);
+
 function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(toast.timer); toast.timer = setTimeout(() => t.classList.remove("on"), 2200); }
 async function copy(text, label) {
   try { await navigator.clipboard.writeText(text); toast(label || "Copied. Paste it into Claude Code."); }
@@ -442,27 +547,41 @@ function highlight(src, path) {
 }
 
 // ---- map ----
+// A box's first line: its number, as a pill when it is a circled number, then the label up to the badge column.
+function numberAndLabel(n, x, y) {
+  const value = circledValue(n.num), labelEnd = x + NODE_W - 24;
+  if (value === null) {
+    return `<text class="fit" x="${x + 9}" y="${y + 21}" data-max="${labelEnd - x - 9}"><tspan class="num">${esc(n.num)}</tspan> <tspan class="fit-text">${esc(n.label)}</tspan></text>`;
+  }
+  const w = value >= 10 ? 21 : 15, labelX = x + 8 + w + 5;
+  return `<g class="num-pill"><rect x="${x + 8}" y="${y + 9.5}" width="${w}" height="15" rx="7.5"/><text x="${x + 8 + w / 2}" y="${y + 20.5}" text-anchor="middle">${value}</text></g>
+      <text class="fit" x="${labelX}" y="${y + 21}" data-max="${labelEnd - labelX}"><tspan class="fit-text">${esc(n.label)}</tspan></text>`;
+}
+
 function drawMap() {
   const svg = $("map");
-  svg.setAttribute("viewBox", `0 0 354 ${DATA.meta.mapHeight}`);
+  svg.setAttribute("viewBox", `0 0 ${MAP_W} ${DATA.meta.mapHeight}`);
   const mid = (n, side) => {
     const [x, y] = n.pos;
     return { top: [x + NODE_W / 2, y], bottom: [x + NODE_W / 2, y + NODE_H], left: [x, y + NODE_H / 2], right: [x + NODE_W, y + NODE_H / 2] }[side];
   };
-  let html = `<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor" style="color:var(--muted)"/></marker></defs>`;
-  // Edges never cross a box: neighbours connect straight (up or down), boxes in different columns
-  // connect through the gutter, and an edge that skips boxes in its column runs along a side lane
-  // (one lane per target, so edges into the same box merge into one trunk).
-  const firstColumnX = Math.min(...DATA.nodes.map(n => n.pos[0]));
+  const arrow = (id, colour) => `<marker id="${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor" style="color:var(${colour})"/></marker>`;
+  let html = `<defs>${arrow("arr", "--muted")}${arrow("arr-on", "--accent")}</defs>`;
+  // Edges never cross a box: neighbours connect straight (up or down), an edge that skips boxes in its
+  // column runs along a side lane, and boxes in different columns connect through the gutter between
+  // them. Lanes are per target, so edges into the same box merge into one trunk while edges into
+  // different boxes stay apart. Cross-column labels don't fit the narrow gutter: they're tooltips.
+  const columnXs = [...new Set(DATA.nodes.map(n => n.pos[0]))].sort((a, b) => a - b);
+  const firstColumnX = columnXs[0];
   const between = (na, nb) => DATA.nodes.some(n => n !== na && n !== nb && n.pos[0] === na.pos[0]
     && n.pos[1] > Math.min(na.pos[1], nb.pos[1]) && n.pos[1] < Math.max(na.pos[1], nb.pos[1]));
-  const laneOf = {};
-  const lane = (na, nb) => {
-    const key = na.pos[0] + ":" + nb.id;
-    if (!(key in laneOf)) laneOf[key] = Object.keys(laneOf).filter(k => k.startsWith(na.pos[0] + ":")).length;
-    const k = laneOf[key];
-    return na.pos[0] === firstColumnX ? na.pos[0] - 6 - 5 * k : na.pos[0] + NODE_W + 3 + 3 * k;
+  const laneIndex = {};
+  const laneOf = (group, targetId) => {
+    const lanes = laneIndex[group] || (laneIndex[group] = {});
+    if (!(targetId in lanes)) lanes[targetId] = Object.keys(lanes).length;
+    return lanes[targetId];
   };
+  const SIDE_LANES = 4, GUTTER_LANES = 4;
   const route = (na, nb) => {
     if (na.pos[0] === nb.pos[0]) {
       if (!between(na, nb)) {
@@ -470,31 +589,30 @@ function drawMap() {
         const p1 = mid(na, down ? "bottom" : "top"), p2 = mid(nb, down ? "top" : "bottom");
         return { d: `M${p1[0]},${p1[1]} V${p2[1]}`, label: [p1[0] + 6, (p1[1] + p2[1]) / 2 + 4, "start"] };
       }
-      const side = na.pos[0] === firstColumnX ? "left" : "right", x = lane(na, nb);
-      const p1 = mid(na, side), p2 = mid(nb, side);
+      const k = laneOf("side" + na.pos[0], nb.id) % SIDE_LANES;
+      const left = na.pos[0] === firstColumnX, x = left ? na.pos[0] - 6 - 5 * k : na.pos[0] + NODE_W + 4 + 2 * k;
+      const p1 = mid(na, left ? "left" : "right"), p2 = mid(nb, left ? "left" : "right");
       const labelY = nb.pos[1] > na.pos[1] ? na.pos[1] + NODE_H + 14 : na.pos[1] - 6;
       return { d: `M${p1[0]},${p1[1]} H${x} V${p2[1]} H${p2[0]}`, label: [na.pos[0] + 4, labelY, "start"] };
     }
     const right = nb.pos[0] > na.pos[0];
     const p1 = mid(na, right ? "right" : "left"), p2 = mid(nb, right ? "left" : "right");
-    if (p1[1] === p2[1]) return { d: `M${p1[0]},${p1[1]} H${p2[0]}`, label: [(p1[0] + p2[0]) / 2, p1[1] + 16, "middle"] };
-    const gx = (p1[0] + p2[0]) / 2;
-    return { d: `M${p1[0]},${p1[1]} H${gx} V${p2[1]} H${p2[0]}`, label: [gx, (p1[1] + p2[1]) / 2 + 4, "middle"] };
+    if (p1[1] === p2[1]) return { d: `M${p1[0]},${p1[1]} H${p2[0]}` };
+    const from = Math.min(p1[0], p2[0]), gap = Math.abs(p2[0] - p1[0]);
+    const gx = from + gap * (1 + laneOf("gutter" + from, nb.id) % GUTTER_LANES) / (GUTTER_LANES + 1);
+    return { d: `M${p1[0]},${p1[1]} H${gx} V${p2[1]} H${p2[0]}` };
   };
   for (const [a, b, label] of DATA.edges) {
-    const r = route(nodesById[a], nodesById[b]);
-    html += `<path class="edge" d="${r.d}" marker-end="url(#arr)"/>`;
-    if (label) html += `<text class="edge-label" x="${r.label[0]}" y="${r.label[1]}" text-anchor="${r.label[2]}">${label}</text>`;
+    const na = nodesById[a], nb = nodesById[b], r = route(na, nb);
+    const tip = `${na.num} ${na.label} → ${nb.num} ${nb.label}${label ? ": " + label : ""}`;
+    html += `<g class="edge-g" data-a="${a}" data-b="${b}"${isReadingOrder([a, b, label]) ? ' data-order="1"' : ""}><path class="edge-hit" d="${r.d}"/><path class="edge" d="${r.d}" marker-end="url(#arr)"/>`;
+    if (label && r.label) html += `<text class="edge-label" x="${r.label[0]}" y="${r.label[1]}" text-anchor="${r.label[2]}">${esc(label)}</text>`;
+    html += `<title>${esc(tip)}</title></g>`;
   }
-  for (const t of DATA.nodes.filter(n => n.proves)) {
-    const target = nodesById[t.proves[t.proves.length - 1]];
-    if (target.pos[0] === t.pos[0]) {
-      // same column: a bracket along the right edge, so the line stays on the map and off other boxes
-      const a = mid(t, "right"), b = mid(target, "right"), edge = a[0] + 5;
-      html += `<path class="edge proves" d="M${a[0]},${a[1]} H${edge} V${b[1]} H${b[0]}"/>`;
-    } else {
-      html += `<path class="edge proves" d="${route(t, target).d}"/>`;
-    }
+  if (DATA.meta.proofTop != null) {
+    const y = DATA.meta.proofTop;
+    html += `<line class="map-rule" x1="${firstColumnX}" x2="${columnXs[columnXs.length - 1] + NODE_W}" y1="${y - 4}" y2="${y - 4}"/>
+      <text class="map-group" x="${firstColumnX}" y="${y + 13}">Proof · the tests</text>`;
   }
   for (const n of DATA.nodes) {
     const d = decisionOf(n);
@@ -504,20 +622,50 @@ function drawMap() {
     const badge = d && d.status === "accepted" ? "✓" : d && d.status === "skipped" ? "↷" : d && d.status === "deferred" ? "⏸"
       : d && d.status === "reopened" ? "↺" : d && (d.status === "question" || d.status === "change") ? "✎" : (n.decision ? "⚠" : (state.visited[n.id] ? "" : "◌"));
     const [x, y] = n.pos;
+    const proofs = provedBy[n.id] || [];
+    const nums = ids => ids.map(id => nodesById[id] && nodesById[id].num).filter(Boolean).join(" ");
+    const proofTip = proofs.length ? ` · proved by ${nums(proofs)}` : n.proves && n.proves.length ? ` · proves ${nums(n.proves)}` : "";
     html += `<g class="${cls}" data-node="${n.id}" tabindex="0">
-      <rect x="${x}" y="${y}" width="${NODE_W}" height="${NODE_H}" ${n.kind === "context" ? 'stroke-dasharray="5 4"' : ""}/>
-      <text class="fit" x="${x + 9}" y="${y + 21}"><tspan class="num">${n.num}</tspan> <tspan class="fit-text">${esc(n.label)}</tspan></text>
-      <text class="nsub fit" x="${x + 9}" y="${y + 40}"><tspan class="fit-text">${esc(n.sub)}</tspan></text>
+      <rect class="box" x="${x}" y="${y}" width="${NODE_W}" height="${NODE_H}" ${n.kind === "context" ? 'stroke-dasharray="5 4"' : ""}/>
+      ${numberAndLabel(n, x, y)}
+      <text class="nsub fit" x="${x + 9}" y="${y + 40}" data-max="${NODE_W - 9 - 24}"><tspan class="fit-text">${esc(n.sub)}</tspan></text>
       <text class="badge" x="${x + NODE_W - 18}" y="${y + 40}">${badge}</text>
-      <title>${esc(n.label)} · ${esc(n.sub)}</title></g>`;
+      ${proofs.length ? `<g class="proof-chip"><rect x="${x + NODE_W - 22}" y="${y + 7}" width="16" height="14" rx="4"/><text x="${x + NODE_W - 14}" y="${y + 18}" text-anchor="middle">${proofs.length}</text></g>` : ""}
+      <title>${esc(n.label)} · ${esc(n.sub)}${esc(proofTip)}</title></g>`;
   }
   svg.innerHTML = html;
   // Shorten text by its rendered width, so long names never spill out of their box.
-  // The badge sits at the right edge, so leave room for it.
-  svg.querySelectorAll("text.fit").forEach(t => fitText(t, NODE_W - 9 - 24));
+  // The badge and proof count sit at the right edge, so leave room for them.
+  svg.querySelectorAll("text.fit").forEach(t => fitText(t, +t.dataset.max));
   svg.querySelectorAll(".node").forEach(g => {
     g.addEventListener("click", () => selectNode(g.dataset.node));
     g.addEventListener("keydown", e => { if (e.key === "Enter") selectNode(g.dataset.node); });
+    g.addEventListener("mouseenter", () => { mapHover = g.dataset.node; focusMap(); });
+    g.addEventListener("mouseleave", () => { mapHover = null; focusMap(); });
+  });
+  focusMap();
+}
+
+// Highlights the links of the hovered box, or else the selected one, without redrawing the map
+// (a redraw under the pointer would fire mouseenter again).
+let mapHover = null;
+function focusMap() {
+  const id = mapHover || (state.view === "node" ? state.current : null);
+  const near = id ? relatedTo(id) : new Set();
+  const svg = $("map");
+  const edges = [...svg.querySelectorAll(".edge-g")];
+  const touches = g => !!id && !g.dataset.order && (g.dataset.a === id || g.dataset.b === id);
+  // a box without hand-offs (a test, a lone helper) fades nothing: there would be nothing left to see
+  const fade = edges.some(touches);
+  edges.forEach(g => {
+    g.classList.toggle("on", touches(g));
+    g.classList.toggle("faint", fade && !touches(g));
+  });
+  svg.querySelectorAll(".node").forEach(g => {
+    const nodeId = g.dataset.node, open = state.view === "node" && nodeId === state.current;
+    g.classList.toggle("focus", nodeId === mapHover);
+    // the open box keeps its own strong ring, even when it is linked to the hovered one
+    g.classList.toggle("related", near.has(nodeId) && !open);
   });
 }
 
@@ -618,6 +766,15 @@ function scrollCodeTo(el, gap) {
 }
 
 // ---- explanation panel ----
+// What proves this node, or what this test proves, as links (the map shows only a count).
+function proofLinks(node) {
+  const ids = node.proves && node.proves.length ? node.proves : provedBy[node.id] || [];
+  const known = ids.filter(id => nodesById[id]);
+  if (!known.length) return "";
+  const links = known.map(id => `<button class="link" data-goto-node="${id}">${nodesById[id].num} ${esc(nodesById[id].label)}</button>`).join(" ");
+  return `<p class="proof-links"><b>${node.proves && node.proves.length ? "Proves" : "Proved by"}:</b> ${links}</p>`;
+}
+
 function drawExplain() {
   const el = $("explain");
   if (state.view === "coverage") return drawCoverage(el);
@@ -631,6 +788,7 @@ function drawExplain() {
   let html = `<div class="crumb">${esc(fileList)}</div>
     <h2>${node.num} ${esc(node.label)}</h2>
     <div class="core"><div><b>Change</b><span>${node.core.change}</span></div><div><b>Risk</b><span>${node.core.risk}</span></div><div><b>Evidence</b><span>${node.core.evidence}</span></div></div>
+    ${proofLinks(node)}
     ${mStepOfNode(node.id) >= 0 ? `<p class="see-motion"><button class="link" id="seeMotion">▶ See it move: Data in motion, step ${mStepOfNode(node.id) + 1}</button></p>` : ""}
     <div class="tabs">${DATA.lenses.map(l => {
       const dots = Array.from({ length: MAX_LEVEL }, (_, i) => LEVEL_MARK[levelState(node, l.id, i + 1)] || "○").join("");
@@ -669,6 +827,7 @@ function drawExplain() {
     <textarea id="note" placeholder="Optional note. Questions and change requests go to chat via 'Copy decisions'.">${esc(d.note || "")}</textarea></div>`;
   el.innerHTML = html;
 
+  el.querySelectorAll(".proof-links [data-goto-node]").forEach(b => b.addEventListener("click", () => selectNode(b.dataset.gotoNode)));
   const seeMotion = $("seeMotion");
   if (seeMotion) seeMotion.addEventListener("click", () => { state.motionUi.step = mStepOfNode(node.id); setTab("motion"); });
   el.querySelectorAll("[data-lens]").forEach(b => {
